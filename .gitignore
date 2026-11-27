@@ -1,8 +1,16 @@
+# Dependências e arquivos do Wrangler
 node_modules/
 .wrangler/
+
+# Banco e segredos locais: nunca enviar
 .local/
 .dev.vars
 .env
 .env.*
+
+# Site original guardado só neste computador
 _backup/
+
+# Gerados por npm run estatico e pacotes para envio
 estatico/
+*.zip
