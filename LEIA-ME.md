@@ -1,0 +1,152 @@
+# Site Hiper Contábil
+
+Site + painel + portal de admissão, para **Cloudflare Workers** com banco **D1**.
+
+| Pasta | O que é |
+|---|---|
+| `public/` | Única pasta publicada: páginas, estilos, scripts, imagens e modelos |
+| `worker/` | API, blog, sincronização do Instagram |
+| `migrations/` | Estrutura do banco e conteúdo inicial (1 publicação e 88 vídeos) |
+| `scripts/` | Servidor local e testes |
+| `_backup/` | Site original, antes das mudanças. Não é publicado |
+| `.local/` | Banco e segredos só deste computador. Não publicar nem enviar |
+| `estatico/` | Gerada por `npm run estatico`: o site sem login, pronto para publicar |
+
+## Usar neste computador
+
+Precisa do Node 24 ou mais novo. Não há nada para instalar.
+
+```bash
+npm run dev
+```
+
+Abra http://localhost:8788. O painel fica em `/admin`; no primeiro acesso, use o `CODIGO_INSTALACAO` de `.local/segredos.json`.
+
+```bash
+npm test
+```
+
+## Endereços
+
+- `/blog` e `/blog/nome-da-publicacao`: blog e comunicados
+- `/videos`: vídeos
+- `/formularios`: portal do empregador (ficha de admissão); `/formularios?previa=1` mostra o modelo
+- `/admin`: painel da equipe (Master e usuários restritos por área)
+- `/privacidade`: política de privacidade
+
+## Publicar só o site, sem login (versão estática)
+
+Publica o site com os vídeos e o blog já definidos, mas sem painel, sem ficha online e sem banco. Funciona no plano **gratuito** do Cloudflare. Os links de "Ficha de admissão" levam aos modelos para baixar.
+
+Os vídeos e o blog vêm do banco **deste computador**. Para mudar algum, rode `npm run dev`, ajuste em http://localhost:8788/admin e gere a pasta de novo.
+
+1. Gerar a pasta `estatico/`:
+
+```bash
+npm run estatico
+```
+
+Para ver a pasta antes de publicar, em http://localhost:8789:
+
+```bash
+npm run estatico:ver
+```
+
+2. Publicar. Escolha **um** destes caminhos.
+
+**Pelo navegador:** no painel do Cloudflare, vá em Workers & Pages > Create > Pages > Upload assets (enviar arquivos). Dê um nome ao projeto e envie **só** a pasta `estatico/` ou o arquivo `site-hiper-estatico.zip`. Não envie a pasta do projeto inteira.
+
+**Pelo terminal:**
+
+```bash
+npx wrangler login
+```
+
+```bash
+npx wrangler deploy -c wrangler.estatico.jsonc
+```
+
+Para ligar o domínio, siga a seção "Domínio" mais abaixo. No Pages, o domínio entra em Custom domains, dentro do projeto.
+
+## Publicar no Cloudflare (versão completa, com login)
+
+**Plano:** use o Workers Paid (mínimo de US$ 5 por mês). No Free, cada requisição tem 10 ms de processamento, e conferir uma senha com segurança costuma passar disso. O Paid também guarda 30 dias de histórico do banco (Free: 7).
+
+1. Entrar na conta:
+
+```bash
+npx wrangler login
+```
+
+2. Criar o banco e copiar o `database_id` para `wrangler.jsonc`:
+
+```bash
+npx wrangler d1 create hipercontabil
+```
+
+3. Criar as tabelas e o conteúdo inicial:
+
+```bash
+npx wrangler d1 migrations apply hipercontabil --remote
+```
+
+4. Publicar:
+
+```bash
+npx wrangler deploy
+```
+
+5. Gerar e guardar os segredos. `SEGREDO`: 32 ou mais caracteres aleatórios. `CODIGO_INSTALACAO`: 12 ou mais, usado uma vez.
+
+```bash
+npx wrangler secret put SEGREDO
+```
+
+```bash
+npx wrangler secret put CODIGO_INSTALACAO
+```
+
+> Guarde o `SEGREDO` em local seguro. Se ele mudar, **todas as senhas deixam de funcionar**.
+
+6. Abrir `/admin` no endereço `*.workers.dev` e criar o Master **imediatamente**.
+7. Testar antes de ligar o domínio. Em `*.workers.dev` os formulários já enviam e-mails de verdade.
+
+### Instagram
+
+Defina o token (pelo fluxo "Instagram API com login do Instagram"):
+
+```bash
+npx wrangler secret put IG_TOKEN
+```
+
+A sincronização roda a cada 30 minutos e renova o token sozinha. Para usar o modo Facebook, mude `IG_MODO` para `facebook` em `wrangler.jsonc` e defina `IG_USER_ID`; nesse modo não há renovação automática. Até conectar, os vídeos aparecem sem capa e abrem no player do Instagram.
+
+### Domínio
+
+1. Adicionar `hipercontabil.com.br` ao Cloudflare e copiar **todos** os registros do Wix: os 7 MX do Google, SPF, TXT do Google e do Brevo, DKIM e DMARC. Sem isso o e-mail para.
+2. Desativar o DNSSEC no Registro.br, se houver, e trocar os nameservers.
+3. No Worker: Settings > Domains & Routes > Add > Custom Domain > `www.hipercontabil.com.br`. Se já existir um CNAME para `www`, apague-o antes.
+4. Criar uma regra de redirecionamento de `hipercontabil.com.br` para `https://www.hipercontabil.com.br`, com um registro DNS com proxy para o domínio sem `www` (A `192.0.2.0`).
+5. Conferir e-mail, formulários e painel antes de cancelar o Wix.
+6. Na primeira mensagem, o FormSubmit envia um e-mail de ativação para contato@hipercontabil.com.br.
+
+## Rotina
+
+- **Empresas:** todo cadastro entra como "Aguardando liberação". Confirme por telefone que a pessoa representa a empresa antes de liberar.
+- **Senha esquecida (empresa):** Painel > Empresas > Gerar código de senha (24 horas).
+- **Senha esquecida (equipe):** um Master define outra em Usuários. O Master principal não tem recuperação: crie um segundo Master.
+- **Fichas novas não geram e-mail:** confira a Visão geral do painel.
+- **Cópia do banco:** faça periodicamente e guarde em local protegido, pois contém dados pessoais.
+
+```bash
+npx wrangler d1 export hipercontabil --remote --output copia.sql
+```
+
+## Conferir antes de publicar
+
+- Política de privacidade: é um texto-base; precisa de revisão jurídica, inclusive prazos de guarda.
+- Cálculo do simulador de IR: usa a tabela de maio/2025 para todos os meses, como nas duas versões originais.
+- Número de clientes: o site diz +300; a versão do Tarcísio, +350.
+- WhatsApp: o site usa (27) 3223-5977; o modelo `ficha-admissao-funcionario.docx` traz outro número no rodapé.
+- CNPJ e CRC não constam no rodapé.
+- As fichas e contas da versão do Tarcísio não foram migradas.

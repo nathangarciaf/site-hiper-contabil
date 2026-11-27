@@ -1,0 +1,15 @@
+{
+  "name": "site-hiper-contabil",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --disable-warning=ExperimentalWarning scripts/servidor.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test scripts/testes.mjs",
+    "estatico": "node --disable-warning=ExperimentalWarning scripts/estatico.mjs",
+    "estatico:ver": "node --disable-warning=ExperimentalWarning scripts/estatico.mjs --ver"
+  }
+}

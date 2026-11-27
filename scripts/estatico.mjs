@@ -1,0 +1,86 @@
+// npm run estatico — gera a pasta estatico/: o site sem login, só com arquivos.
+// Vídeos e blog saem do banco local (.local/banco.sqlite): edite-os no painel
+// local (npm run dev > /admin) e rode este comando de novo antes de publicar.
+// npm run estatico:ver — gera e abre a versão estática em http://localhost:8789
+import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import worker from '../worker/index.js';
+import { abrirBanco, ASSETS, criarAssets, servir } from './local.mjs';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PUB = path.join(RAIZ, 'public');
+
+// páginas e scripts que só existem com login
+const FORA = ['admin.html', 'formularios.html', 'assets/css/app.css', 'assets/js/painel.mjs', 'assets/js/portal.mjs', 'assets/js/ficha.mjs', 'assets/js/ficha-esquema.mjs', 'assets/js/comum.mjs'];
+const DADOS = '/assets/dados/conteudo.json';
+
+// troca exatamente o que se espera encontrar; se o HTML mudar, avisa em vez de gerar errado
+function trocar(texto, de, para, arquivo, minimo = 1) {
+  const n = texto.split(de).length - 1;
+  if (n < minimo) throw new Error(`${arquivo}: não encontrei ${JSON.stringify(de.slice(0, 60))}`);
+  return texto.split(de).join(para);
+}
+
+function semLogin(html, arquivo) {
+  html = html.replace(/<a class="faixa-ficha" href="\/formularios">[\s\S]*?<\/a>(?=\s*<div class="docs")/, '');
+  html = trocar(html, '<li><a href="/formularios">Ficha de admissão online</a></li>', '<li><a href="/modelos">Ficha de admissão (modelo)</a></li>', arquivo);
+  html = trocar(html, '<a class="so-mobile" href="/formularios">Ficha de admissão online</a>', '<a class="so-mobile" href="/modelos">Ficha de admissão</a>', arquivo);
+  html = trocar(html, '<a href="/formularios"><svg', '<a href="/modelos"><svg', arquivo);
+  html = trocar(html, '<a href="/admin" rel="nofollow">Área restrita</a>', '', arquivo);
+  if (/href="\/(formularios|admin)\b/.test(html)) throw new Error(`${arquivo}: ainda há link para página com login`);
+  return html;
+}
+
+const htmls = pasta => readdirSync(pasta, { recursive: true }).map(f => f.replace(/\\/g, '/')).filter(f => f.endsWith('.html'));
+
+export async function gerar({ saida = path.join(RAIZ, 'estatico'), banco = path.join(RAIZ, '.local', 'banco.sqlite') } = {}) {
+  if (banco !== ':memory:') mkdirSync(path.dirname(banco), { recursive: true });
+  const DB = abrirBanco(banco);
+  try {
+    rmSync(saida, { recursive: true, force: true });
+    cpSync(PUB, saida, { recursive: true, filter: f => !FORA.includes(path.relative(PUB, f).replace(/\\/g, '/')) });
+    const pedir = async caminho => {
+      const r = await worker.fetch(new Request('http://localhost' + caminho), { DB, ASSETS }, { waitUntil() {} });
+      if (!r.ok) throw new Error(`${caminho}: ${r.status}`);
+      return r.text();
+    };
+
+    // vídeos e destaques do blog: arquivo fixo no lugar da API
+    const dados = JSON.parse(await pedir('/api/conteudo'));
+    mkdirSync(path.join(saida, path.dirname(DADOS)), { recursive: true });
+    writeFileSync(path.join(saida, DADOS), JSON.stringify(dados));
+    const cj = path.join(saida, 'assets/js/conteudo.js');
+    writeFileSync(cj, trocar(readFileSync(cj, 'utf8'), 'window.HIPER_API = "/api/conteudo";', `window.HIPER_API = "${DADOS}";`, 'conteudo.js'));
+
+    // blog: lista, cada publicação e mapa do site, já montados
+    writeFileSync(path.join(saida, 'blog.html'), await pedir('/blog'));
+    const posts = (await DB.prepare("SELECT slug FROM posts WHERE status='publicado'").all()).results;
+    mkdirSync(path.join(saida, 'blog'), { recursive: true });
+    for (const { slug } of posts) writeFileSync(path.join(saida, 'blog', slug + '.html'), await pedir('/blog/' + slug));
+    const mapa = await pedir('/sitemap.xml');
+    if (!mapa.includes('/formularios</loc>')) throw new Error('sitemap.xml: não encontrei /formularios');
+    writeFileSync(path.join(saida, 'sitemap.xml'), mapa.replace(/[ \t]*<url><loc>[^<]*\/formularios<\/loc><\/url>\r?\n/, ''));
+
+    // links e endereços das páginas com login
+    for (const f of htmls(saida)) {
+      const p = path.join(saida, f);
+      writeFileSync(p, semLogin(readFileSync(p, 'utf8'), f));
+    }
+    const rd = path.join(saida, '_redirects');
+    writeFileSync(rd, trocar(readFileSync(rd, 'utf8'), '/admissao /formularios 302', '/admissao /modelos 302\n/formularios /modelos 302\n/admin / 302', '_redirects'));
+
+    return { videos: dados.videos.length, destaques: dados.videos.filter(v => v.destaque).length, posts: posts.length, saida };
+  } finally { DB.fechar(); }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const novo = !existsSync(path.join(RAIZ, '.local', 'banco.sqlite'));
+  const r = await gerar();
+  console.log(`Pasta estatico/ gerada: ${r.videos} vídeos (${r.destaques} em destaque) e ${r.posts} publicação(ões) no blog.`);
+  if (novo) console.log('Banco local criado agora com o conteúdo inicial.');
+  if (process.argv.includes('--ver')) {
+    const porta = Number(process.env.PORT) || 8789;
+    servir(req => criarAssets(r.saida).fetch(req), porta, () => console.log(`Versão estática: http://localhost:${porta}`));
+  }
+}

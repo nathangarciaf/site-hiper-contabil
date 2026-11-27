@@ -1,0 +1,296 @@
+// npm test — testa a API com banco em memória, dados fictícios e Instagram simulado.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import worker from '../worker/index.js';
+import { abrirBanco, ASSETS, atender } from './local.mjs';
+import { cnpjComDv, validarCnpj, validarCpf, campos, visivel, fichaEmBranco, validarFicha } from '../public/assets/js/ficha-esquema.mjs';
+import { formatar } from '../worker/paginas.js';
+
+const senha = randomBytes(8).toString('hex'), outra = randomBytes(8).toString('hex');
+function ambiente() {
+  const env = { SEGREDO: randomBytes(32).toString('hex'), CODIGO_INSTALACAO: randomBytes(8).toString('hex'), DB: abrirBanco(':memory:'), ASSETS };
+  const tratar = atender(worker, env);
+  const cliente = (base = 'https://site.test') => {
+    const jar = {}; let csrf = '';
+    const ch = async (metodo, rota, dados, h = {}) => {
+      const r = await tratar(new Request(base + rota, { method: metodo, body: dados === undefined ? undefined : JSON.stringify(dados), headers: { Cookie: Object.entries(jar).map(x => x.join('=')).join('; '), ...(metodo === 'GET' ? {} : { 'Content-Type': 'application/json', Origin: base, 'X-CSRF-Token': csrf }), ...h } }));
+      const c = r.headers.get('set-cookie'); if (c) { const [k, v] = c.split(';')[0].split('='); jar[k] = v; ch.cookie = c; }
+      const t = await r.text(); let d = t; try { d = JSON.parse(t); } catch { /* html */ }
+      if (d.csrf) csrf = d.csrf;
+      return { s: r.status, d, h: r.headers };
+    };
+    ch.csrf = v => { csrf = v; };
+    return ch;
+  };
+  return { env, cliente };
+}
+async function master(a) {
+  const c = a.cliente();
+  const r = await c('POST', '/api/equipe/primeiro-acesso', { codigo: a.env.CODIGO_INSTALACAO, name: 'Master', email: 'm@exemplo.test', password: senha });
+  assert.equal(r.s, 201);
+  return c;
+}
+const post = x => ({ title: 'Aviso', slug: 'aviso', category: 'Comunicados', date: '2026-11-25', summary: 'Resumo', body: 'Texto', cover: '', status: 'publicado', ...x });
+const CNPJ1 = cnpjComDv('112223330001'), CNPJ2 = cnpjComDv('AB1223330001');
+const cadastro = (cnpj, x) => ({ cnpj, company: 'Empresa Fictícia', name: 'Responsável', email: 'r@exemplo.test', phone: '(27) 90000-0000', password: senha, aceite: true, ...x });
+async function empresaLiberada(a, m, cnpj) {
+  const c = a.cliente();
+  assert.equal((await c('POST', '/api/empresa/cadastrar', cadastro(cnpj))).s, 201);
+  const e = (await m('GET', '/api/painel/empresas')).d.itens.find(x => x.cnpj === cnpj);
+  assert.equal((await m('PUT', '/api/painel/empresas/' + e.id, { status: 'ativo' })).s, 200);
+  assert.equal((await c('POST', '/api/empresa/entrar', { cnpj, password: senha })).s, 200);
+  return { c, id: e.id };
+}
+function fichaCompleta() {
+  const d = { ...fichaEmBranco(), confirmed: true, company: 'x' };
+  for (let k = 0; k < 2; k++) for (const c of campos) {
+    if (!visivel(c, d) || !c.required) continue;
+    d[c.key] = c.type === 'select' ? (c.opcoes.includes('Não') ? 'Não' : c.opcoes[0]) : c.type === 'date' ? '2000-01-01' : c.type === 'number' ? '10' : 'Teste';
+  }
+  Object.assign(d, { cpf: '529.982.247-25', cep: '29050-680', mobile: '27999990000', email: 'f@exemplo.test', workerName: 'Pessoa Fictícia' });
+  d.schedule.forEach(r => { if (r.working) Object.assign(r, { start: '08:00', breakOut: '12:00', back: '13:00', end: '17:00' }); });
+  return d;
+}
+
+test('documentos: CPF, CNPJ numérico e alfanumérico', () => {
+  assert.ok(validarCpf('529.982.247-25')); assert.ok(!validarCpf('111.111.111-11')); assert.ok(!validarCpf('529.982.247-24'));
+  assert.ok(validarCnpj('11.222.333/0001-81')); assert.ok(validarCnpj('12.ABC.345/01DE-35')); assert.ok(!validarCnpj('11.222.333/0001-80'));
+});
+
+test('ficha: campos condicionais, dependentes e jornada', () => {
+  assert.deepEqual(validarFicha(fichaCompleta()), {});
+  const d = fichaCompleta(); d.hasDependents = 'Sim'; d.experience = 'Sim'; d.schedule[0].back = '18:00';
+  const e = validarFicha(d);
+  assert.ok(e.dependents && e.initialDays && e.renewable && e['jornada-0']);
+  const n = fichaCompleta(); Object.assign(n.schedule[0], { start: '22:00', breakOut: '02:00', back: '03:00', end: '06:00', overnight: true });
+  assert.deepEqual(validarFicha(n), {});
+});
+
+test('primeiro acesso exige o código e só acontece uma vez', async () => {
+  const a = ambiente(), c = a.cliente(), d = { codigo: 'errado', name: 'X', email: 'x@exemplo.test', password: senha };
+  assert.equal((await c('POST', '/api/equipe/primeiro-acesso', d)).s, 403);
+  assert.equal((await c('POST', '/api/equipe/primeiro-acesso', { ...d, codigo: a.env.CODIGO_INSTALACAO, password: 'curta' })).s, 400);
+  const m = await master(a);
+  assert.match(m.cookie, /HttpOnly; SameSite=Strict; Path=\/api;.*Secure/);
+  assert.equal((await c('POST', '/api/equipe/primeiro-acesso', { ...d, codigo: a.env.CODIGO_INSTALACAO })).s, 409);
+});
+
+test('login: senha errada, limite de tentativas, logout, origem e CSRF', async () => {
+  const a = ambiente(), m = await master(a), c = a.cliente();
+  for (let i = 0; i < 8; i++) assert.equal((await c('POST', '/api/equipe/entrar', { email: 'm@exemplo.test', password: 'x' })).s, 401);
+  assert.equal((await c('POST', '/api/equipe/entrar', { email: 'm@exemplo.test', password: senha })).s, 429);
+  assert.equal((await m('PUT', '/api/painel/posts/p1', post(), { Origin: 'https://outro.test' })).s, 403);
+  assert.equal((await m('PUT', '/api/painel/posts/p1', post(), { 'X-CSRF-Token': 'x' })).s, 403);
+  assert.equal((await a.cliente()('GET', '/api/painel/posts')).s, 401);
+  assert.equal((await m('POST', '/api/equipe/sair', {})).s, 200);
+  assert.equal((await m('GET', '/api/painel/posts')).s, 401);
+});
+
+test('permissões por área, bloqueio e troca de senha derrubam a sessão', async () => {
+  const a = ambiente(), m = await master(a), c = a.cliente();
+  const u = { name: 'Colab', email: 'c@exemplo.test', role: 'restricted', active: true, permissions: ['posts'], password: outra };
+  const itens = (await m('POST', '/api/painel/usuarios', u)).d.itens, col = itens.find(x => x.email === u.email);
+  assert.ok(!JSON.stringify(itens).includes('hash') && !JSON.stringify(itens).includes('salt'));
+  assert.equal((await c('POST', '/api/equipe/entrar', { email: u.email, password: outra })).s, 200);
+  assert.equal((await c('GET', '/api/painel/posts')).s, 200);
+  for (const r of ['videos', 'fichas', 'empresas', 'usuarios', 'instagram']) assert.equal((await c('GET', '/api/painel/' + r)).s, 403, r);
+  assert.equal((await c('POST', '/api/painel/usuarios', { ...u, email: 'z@exemplo.test', role: 'master' })).s, 403);
+  assert.equal((await c('POST', '/api/equipe/senha', { atual: 'errada', nova: senha })).s, 403);
+  assert.equal((await c('POST', '/api/equipe/senha', { atual: outra, nova: senha + 'x' })).s, 200);
+  assert.equal((await c('GET', '/api/painel/posts')).s, 200);
+  assert.equal((await m('PUT', '/api/painel/usuarios/' + col.id, { ...u, password: '', active: false })).s, 200);
+  assert.equal((await c('GET', '/api/painel/posts')).s, 401);
+  assert.equal((await c('POST', '/api/equipe/entrar', { email: u.email, password: senha + 'x' })).s, 401);
+});
+
+test('blog: rascunho escondido, publicação no servidor, conflito e HTML tratado como texto', async () => {
+  const a = ambiente(), m = await master(a), v = a.cliente();
+  const r = await m('PUT', '/api/painel/posts/p1', post({ status: 'rascunho' }));
+  assert.equal(r.s, 200);
+  assert.equal((await v('GET', '/blog/aviso')).s, 404);
+  const mal = '<script>alert(1)</script> $& "aspas"';
+  const p = await m('PUT', '/api/painel/posts/p1', post({ title: mal, summary: mal, body: `## Sub\n\n- um\n- dois\n\n${mal} https://exemplo.test/a.`, version: r.d.version }));
+  assert.equal(p.s, 200);
+  const pg = await v('GET', '/blog/aviso');
+  assert.equal(pg.s, 200);
+  assert.ok(!pg.d.includes('<script>alert'));
+  assert.ok(pg.d.includes('&lt;script&gt;alert(1)&lt;/script&gt; $&amp; &quot;aspas&quot;'));
+  assert.ok(pg.d.includes('<h2>Sub</h2>') && pg.d.includes('<li>um</li>') && pg.d.includes('href="https://exemplo.test/a"'));
+  assert.ok(pg.h.get('content-security-policy') === null || pg.h.get('content-security-policy').includes("default-src 'self'"));
+  assert.ok((await v('GET', '/blog')).d.includes('href="/blog/aviso"'));
+  assert.ok((await v('GET', '/sitemap.xml')).d.includes('/blog/aviso</loc>'));
+  assert.equal((await m('PUT', '/api/painel/posts/p1', post({ version: 1 }))).s, 409);
+  assert.equal((await m('PUT', '/api/painel/posts/p2', post())).s, 409);
+  assert.equal((await m('PUT', '/api/painel/posts/p3', post({ slug: 'x', cover: 'javascript:alert(1)' }))).s, 400);
+  assert.equal((await m('PUT', '/api/painel/posts/p3', post({ slug: 'x', body: '' }))).s, 400);
+  assert.equal((await m('DELETE', '/api/painel/posts/p1', { version: p.d.version })).s, 409);
+  assert.equal((await v('GET', '/blog/nao-existe')).s, 404);
+  assert.equal(formatar('a < b'), '<p>a &lt; b</p>');
+});
+
+test('vídeos: carga inicial, ocultar, destacar e link inválido', async () => {
+  const a = ambiente(), m = await master(a), v = a.cliente();
+  const n = (await v('GET', '/api/conteudo')).d.videos;
+  assert.equal(n.length, 88); assert.equal(n.filter(x => x.destaque).length, 6);
+  const x = (await m('GET', '/api/painel/videos')).d.itens[0];
+  assert.equal((await m('PUT', '/api/painel/videos/' + x.id, { ...x, status: 'oculto' })).s, 200);
+  assert.ok(!(await v('GET', '/api/conteudo')).d.videos.some(y => y.url === x.url));
+  assert.equal((await m('PUT', '/api/painel/videos/' + x.id, { ...x, featured: false })).s, 409);
+  const novo = { title: 'N', description: '', date: '', featured: true, status: 'publicado' };
+  assert.equal((await m('POST', '/api/painel/videos', { ...novo, url: 'https://evil.test/reel/a/' })).s, 400);
+  assert.equal((await m('POST', '/api/painel/videos', { ...novo, url: x.url })).s, 409);
+  assert.equal((await m('POST', '/api/painel/videos', { ...novo, url: 'https://www.instagram.com/hiper.contabil/reel/NOVO_1/?x=1' })).s, 201);
+});
+
+test('Instagram: importa, preserva o oculto, renova o token e informa erro', async t => {
+  const a = ambiente(), m = await master(a), real = globalThis.fetch, pedidos = [];
+  t.after(() => { globalThis.fetch = real; });
+  assert.equal((await m('POST', '/api/painel/instagram/sincronizar', {})).d.configurado, false);
+  a.env.IG_TOKEN = 'token-de-teste';
+  const antigo = (await m('GET', '/api/painel/videos')).d.itens[0];
+  await m('PUT', '/api/painel/videos/' + antigo.id, { ...antigo, status: 'oculto', title: 'Meu título' });
+  let modo = 'ok';
+  globalThis.fetch = async (u, o) => {
+    pedidos.push([String(u), o?.headers?.Authorization]);
+    if (String(u).includes('refresh_access_token')) return Response.json({ access_token: 'token-renovado' });
+    if (modo === 'erro') return Response.json({ error: { code: 190 } }, { status: 400 });
+    const item = (permalink, x) => ({ id: '1', media_type: 'VIDEO', permalink, timestamp: '2026-11-20T12:00:00+0000', thumbnail_url: 'https://cdn.test/c.jpg', media_url: 'https://cdn.test/v.mp4', caption: 'Primeira linha #tag\nresto', ...x });
+    return Response.json({ data: [item(antigo.url), item('https://www.instagram.com/reel/INEDITO/'), item('https://www.instagram.com/p/FOTO/', { media_type: 'IMAGE' })] });
+  };
+  const r = await m('POST', '/api/painel/instagram/sincronizar', {});
+  assert.equal(r.d.importados, 1); assert.equal(r.d.erro, '');
+  assert.ok(!JSON.stringify(r.d).includes('token-de-teste'));
+  const l = (await m('GET', '/api/painel/videos')).d.itens, velho = l.find(x => x.id === antigo.id), novo = l.find(x => x.url.includes('INEDITO'));
+  assert.equal(velho.status, 'oculto'); assert.equal(velho.title, 'Meu título'); assert.equal(velho.thumbnail, 'https://cdn.test/c.jpg');
+  assert.equal(novo.title, 'Primeira linha'); assert.equal(novo.featured, 1);
+  const s = await a.env.DB.prepare("SELECT value FROM settings WHERE key='ig_token'").first();
+  assert.ok(!s.value.includes('token-de-teste'));
+  await a.env.DB.prepare("UPDATE settings SET value=json_set(value,'$.renovado',0) WHERE key='ig_token'").run();
+  await worker.scheduled({}, a.env, { waitUntil: p => { a.p = p; } }); await a.p;
+  assert.equal(pedidos.at(-1)[1], 'Bearer token-renovado');
+  modo = 'erro';
+  const e = (await m('POST', '/api/painel/instagram/sincronizar', {})).d;
+  assert.match(e.erro, /expirou/); assert.ok(e.ultimoSucesso);
+});
+
+test('empresa: cadastro pendente, liberação, duplicidade e redefinição de senha', async () => {
+  const a = ambiente(), m = await master(a), c = a.cliente();
+  assert.equal((await c('POST', '/api/empresa/cadastrar', cadastro('11222333000180'))).s, 400);
+  assert.equal((await c('POST', '/api/empresa/cadastrar', cadastro(CNPJ1, { aceite: false }))).s, 400);
+  assert.equal((await c('POST', '/api/empresa/cadastrar', cadastro(CNPJ1))).s, 201);
+  assert.equal((await c('POST', '/api/empresa/cadastrar', cadastro(CNPJ1))).s, 409);
+  assert.match((await c('POST', '/api/empresa/entrar', { cnpj: CNPJ1, password: senha })).d.erro, /aguarda a liberação/);
+  assert.equal((await c('POST', '/api/empresa/entrar', { cnpj: CNPJ1, password: 'x' })).s, 401);
+  assert.equal((await c('POST', '/api/empresa/fichas', {})).s, 401);
+  const e = (await m('GET', '/api/painel/empresas')).d.itens[0];
+  assert.ok(!('hash' in e) && !('salt' in e) && !('reset_hash' in e));
+  await m('PUT', '/api/painel/empresas/' + e.id, { status: 'ativo' });
+  assert.equal((await c('POST', '/api/empresa/entrar', { cnpj: CNPJ1, password: senha })).s, 200);
+  const { codigo } = (await m('POST', `/api/painel/empresas/${e.id}/codigo`, {})).d;
+  assert.equal((await c('POST', '/api/empresa/redefinir', { cnpj: CNPJ1, codigo: 'ERRADO', password: outra })).s, 403);
+  assert.equal((await c('POST', '/api/empresa/redefinir', { cnpj: CNPJ1, codigo, password: outra })).s, 200);
+  assert.equal((await c('GET', '/api/empresa/fichas')).s, 401);
+  assert.equal((await c('POST', '/api/empresa/redefinir', { cnpj: CNPJ1, codigo, password: senha })).s, 403);
+  assert.equal((await c('POST', '/api/empresa/entrar', { cnpj: CNPJ1, password: outra })).s, 200);
+  await m('PUT', '/api/painel/empresas/' + e.id, { status: 'bloqueado' });
+  assert.equal((await c('GET', '/api/empresa/fichas')).s, 401);
+});
+
+test('ficha: rascunho, isolamento, envio, correção, reenvio e conclusão', async () => {
+  const a = ambiente(), m = await master(a), A = (await empresaLiberada(a, m, CNPJ1)).c, B = (await empresaLiberada(a, m, CNPJ2)).c;
+  const id = (await A('POST', '/api/empresa/fichas', {})).d.id, u = '/api/empresa/fichas/' + id;
+  let f = (await A('GET', u)).d;
+  assert.match(f.protocol, /^ADM-\d{4}-000001$/);
+  assert.equal((await m('GET', '/api/painel/fichas')).d.itens.length, 0);
+  assert.equal((await m('GET', '/api/painel/fichas/' + id)).s, 404);
+  assert.equal((await B('GET', u)).s, 404);
+  assert.equal((await B('PUT', u, { revision: 1, data: fichaCompleta() })).s, 404);
+  const inc = await A('POST', u + '/enviar', { revision: f.revision, data: f.data });
+  assert.equal(inc.s, 422); assert.ok(Object.keys(inc.d.campos).length > 20);
+  f = (await A('PUT', u, { revision: f.revision, data: { ...fichaCompleta(), company: 'Outra', invasor: 'x' } })).d;
+  assert.equal(f.data.company, 'Empresa Fictícia'); assert.ok(!('invasor' in f.data));
+  assert.equal((await A('PUT', u, { revision: 1, data: f.data })).s, 409);
+  f = (await A('POST', u + '/enviar', { revision: f.revision, data: f.data })).d;
+  assert.equal(f.status, 'enviado');
+  assert.equal((await A('PUT', u, { revision: f.revision, data: f.data })).s, 409);
+  const p = '/api/painel/fichas/' + id;
+  assert.equal((await m('POST', p, { revision: f.revision, status: 'concluido' })).s, 409);
+  f = (await m('POST', p, { revision: f.revision, status: 'em_analise' })).d;
+  assert.equal((await m('POST', p, { revision: f.revision, status: 'rejeitado', reason: '' })).s, 400);
+  assert.equal((await m('POST', p, { revision: f.revision, status: 'rejeitado', reason: 'x', notes: { nada: 'x' } })).s, 400);
+  f = (await m('POST', p, { revision: f.revision, status: 'rejeitado', reason: 'Falta o número', notes: { number: 'Informe' } })).d;
+  f = (await A('GET', u)).d;
+  assert.equal(f.reason, 'Falta o número'); assert.equal(f.notes.number, 'Informe');
+  assert.ok(!JSON.stringify(f.history).includes('"Master"'));
+  f = (await A('POST', u + '/enviar', { revision: f.revision, data: f.data })).d;
+  assert.equal(f.reason, '');
+  f = (await m('POST', p, { revision: f.revision, status: 'em_analise' })).d;
+  f = (await m('POST', p, { revision: f.revision, status: 'concluido' })).d;
+  assert.equal(f.history.length, 6);
+  assert.deepEqual(f.history.map(x => x.status), ['concluido', 'em_analise', 'enviado', 'rejeitado', 'em_analise', 'enviado']);
+  assert.equal((await A('POST', '/api/empresa/fichas', {})).s, 201);
+  assert.equal((await B('GET', '/api/empresa/fichas')).d.itens.length, 0);
+  assert.equal((await A('GET', '/api/painel/fichas')).s, 401);
+});
+
+test('servidor sem SEGREDO não cria contas; rota inexistente; erro interno não vaza detalhes', async () => {
+  const a = ambiente(), c = a.cliente(); a.env.SEGREDO = '';
+  assert.equal((await c('POST', '/api/empresa/cadastrar', cadastro(CNPJ1))).s, 500);
+  assert.equal((await c('GET', '/api/xyz')).s, 404);
+  a.env.DB = { prepare() { throw Error('segredo interno'); }, batch() { throw Error('segredo interno'); } };
+  const l = console.error; console.error = () => {};
+  const r = await c('GET', '/api/conteudo'); console.error = l;
+  assert.equal(r.s, 500); assert.ok(!JSON.stringify(r.d).includes('segredo interno'));
+});
+
+test('links internos das páginas existem', async () => {
+  const pub = new URL('../public/', import.meta.url), falhas = [];
+  const htmls = [...readdirSync(pub).filter(f => f.endsWith('.html')).map(f => f), ...readdirSync(new URL('nichos/', pub)).map(f => 'nichos/' + f)];
+  const a = ambiente(), c = a.cliente();
+  for (const f of htmls) {
+    const t = readFileSync(new URL(f, pub), 'utf8');
+    for (const [, h] of t.matchAll(/(?:href|src)="([^"#?]+)[^"]*"/g)) {
+      if (/^(https?:|mailto:|tel:|data:)/.test(h)) continue;
+      const alvo = new URL(h, 'https://site.test/' + f).pathname, r = await c('GET', alvo);
+      if (r.s !== 200) falhas.push(`${f} -> ${h} (${r.s})`);
+    }
+  }
+  assert.deepEqual([...new Set(falhas)], []);
+});
+
+test('versão estática: sem login, com vídeos e blog fixos e links funcionando', async () => {
+  const { gerar } = await import('./estatico.mjs');
+  const { criarAssets } = await import('./local.mjs');
+  const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const saida = join(mkdtempSync(join(tmpdir(), 'hiper-')), 'estatico');
+  try {
+    const r = await gerar({ saida, banco: ':memory:' });
+    assert.equal(r.videos, 88); assert.equal(r.destaques, 6); assert.equal(r.posts, 1);
+    for (const f of ['admin.html', 'formularios.html', 'assets/js/painel.mjs']) assert.ok(!existsSync(join(saida, f)), f);
+    const A = criarAssets(saida), pegar = async u => { const x = await A.fetch(new Request('https://site.test' + u)); return { s: x.status, t: await x.text(), h: x.headers }; };
+    const dados = JSON.parse((await pegar('/assets/dados/conteudo.json')).t);
+    assert.equal(dados.videos.length, 88);
+    assert.ok((await pegar('/assets/js/conteudo.js')).t.includes('"/assets/dados/conteudo.json"'));
+    assert.ok((await pegar('/blog')).t.includes('href="/blog/hiper-ganha-premio-pqc"'));
+    assert.equal((await pegar('/blog/hiper-ganha-premio-pqc')).s, 200);
+    assert.equal((await pegar('/blog/nao-existe')).s, 404);
+    assert.equal((await pegar('/formularios')).h.get('location'), '/modelos');
+    assert.equal((await pegar('/admin')).h.get('location'), '/');
+    assert.ok(!(await pegar('/sitemap.xml')).t.includes('/formularios'));
+    const falhas = [];
+    for (const f of readdirSync(saida, { recursive: true }).map(x => x.split('\\').join('/')).filter(x => x.endsWith('.html'))) {
+      const t = readFileSync(join(saida, f), 'utf8');
+      if (/href="\/(formularios|admin)\b/.test(t)) falhas.push(f + ' tem link para página com login');
+      for (const [, h] of t.matchAll(/(?:href|src)="([^"#?]+)[^"]*"/g)) {
+        if (/^(https?:|mailto:|tel:|data:)/.test(h)) continue;
+        const alvo = new URL(h, 'https://site.test/' + f).pathname, x = await pegar(alvo);
+        if (x.s !== 200) falhas.push(`${f} -> ${h} (${x.s})`);
+      }
+    }
+    assert.deepEqual([...new Set(falhas)], []);
+  } finally { rmSync(join(saida, '..'), { recursive: true, force: true }); }
+});

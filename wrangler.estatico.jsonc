@@ -1,0 +1,13 @@
+{
+  // Versão só estática (sem login, sem banco): publica a pasta estatico/.
+  // Gere a pasta antes com: npm run estatico
+  // Publique com: npx wrangler deploy -c wrangler.estatico.jsonc
+  // Mesmo nome da versão completa: quando o login for ligado, ela substitui esta no mesmo endereço.
+  "name": "hipercontabil",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./estatico",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

@@ -1,0 +1,4 @@
+/comunicados /blog 301
+/post/* /blog/:splat 301
+/midias /videos 301
+/admissao /formularios 302
