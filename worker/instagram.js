@@ -1,6 +1,6 @@
 // Sincronização do Instagram. O token fica só no servidor e é renovado antes de vencer (60 dias).
 // Importa vídeos novos e atualiza capas; nunca muda título, destaque ou "oculto" já definidos no painel.
-import { sha256, cifrar, decifrar, agora, diaSP } from './util.js';
+import { sha256, cifrar, decifrar, agora, diaSP, paraBase64 } from './util.js';
 import { codigoIg } from './conteudo.js';
 
 const ler = async (env, k) => {
@@ -66,6 +66,28 @@ function normalizar(m) {
   return { code: codigoIg(m.permalink), url: m.permalink, titulo, leg, data: diaSP(data), capa: https(m.thumbnail_url), video: https(m.media_url) };
 }
 
+// Guarda uma cópia de cada capa que ainda não temos. Poucas por vez, para caber no limite de
+// requisições de cada execução do Worker; as que faltarem entram nas próximas sincronizações.
+const CAPAS_POR_VEZ = 25, CAPA_MAX = 1.5e6;
+async function guardarCapas(env, itens) {
+  const salvas = new Set((await env.DB.prepare('SELECT shortcode FROM capas').all()).results.map(x => x.shortcode));
+  const faltam = itens.filter(m => m.capa && !salvas.has(m.code));
+  let novas = 0;
+  for (const m of faltam.slice(0, CAPAS_POR_VEZ)) {
+    try {
+      const r = await fetch(m.capa, { signal: AbortSignal.timeout(15000) });
+      const tipo = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(tipo)) continue;
+      const b = await r.arrayBuffer();
+      if (!b.byteLength || b.byteLength > CAPA_MAX) continue;
+      await env.DB.prepare('INSERT INTO capas(shortcode,tipo,dados,atualizado) VALUES(?,?,?,?) ON CONFLICT(shortcode) DO NOTHING')
+        .bind(m.code, tipo, paraBase64(b), agora()).run();
+      novas++;
+    } catch { /* tenta de novo na próxima sincronização */ }
+  }
+  return { capasNovas: novas, capasPendentes: faltam.length - novas };
+}
+
 export async function sincronizar(env) {
   if (!configurado(env)) return { configurado: false, erro: 'Conecte a conta: defina o IG_TOKEN nas variáveis do Cloudflare.' };
   const est = { configurado: true, ultimaTentativa: agora() };
@@ -89,7 +111,8 @@ export async function sincronizar(env) {
           media_url=CASE WHEN excluded.media_url<>'' THEN excluded.media_url ELSE videos.media_url END,
           date=CASE WHEN videos.date='' THEN excluded.date ELSE videos.date END`).bind(JSON.stringify(itens.slice(i, i + 200))).run();
     }
-    Object.assign(est, { ultimoSucesso: agora(), importados: (await total()) - n0, encontrados: itens.length, erro: aviso });
+    const importados = (await total()) - n0;
+    Object.assign(est, { ultimoSucesso: agora(), importados, encontrados: itens.length, ...(await guardarCapas(env, itens)), erro: aviso });
   } catch (e) {
     Object.assign(est, { ultimoSucesso: antes.ultimoSucesso || null, importados: 0, erro: e.message });
   }

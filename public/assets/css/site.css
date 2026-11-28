@@ -725,9 +725,9 @@ section .wrap.dividido:has(> .foto.retrato:first-child) { grid-template-columns:
 .link-ig { display: inline-flex; align-items: center; gap: 6px; font: 600 .9rem var(--f-display); color: var(--verde); text-decoration: none; justify-self: start; }
 .link-ig .ico { width: 17px; height: 17px; }
 .link-ig:hover { color: var(--verde-700); text-decoration: underline; }
-.modal-ig { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; background: var(--branco); color: var(--verde-900); border-radius: 999px; padding: 10px 16px; font: 700 .95rem var(--f-display); text-decoration: none; }
-.modal-ig .ico { width: 18px; height: 18px; }
-.modal-ig:hover { background: var(--menta); color: var(--verde-900); }
+.modal-ig { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; background: none; color: rgba(255,255,255,.85); border-radius: 999px; padding: 8px 14px; font: 600 .9rem var(--f-display); text-decoration: none; }
+.modal-ig .ico { width: 17px; height: 17px; }
+.modal-ig:hover { color: var(--branco); text-decoration: underline; }
 .modal-caixa.vertical .modal-midia { max-height: 76vh; }
 
 /* =================== v4: blog, vídeos, formulários =================== */

@@ -11,6 +11,7 @@ async function api(env, req, rota) {
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) throw new Erro(405, 'Operação não permitida.');
   if (req.method !== 'GET') conferirOrigem(req);
   if (rota === 'conteudo' && req.method === 'GET') return conteudo.publico(env);
+  if (rota.startsWith('capa/') && req.method === 'GET') return conteudo.capa(env, decodeURIComponent(rota.slice(5)));
   if (rota.startsWith('empresa/')) return fichas.empresa(env, req, rota.slice(8));
 
   if (rota === 'equipe/sessao' && req.method === 'GET') return equipe.sessao(env, req);

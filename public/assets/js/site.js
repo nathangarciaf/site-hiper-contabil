@@ -114,13 +114,14 @@ window.hiperValor = function (t) {
   }
 
   function infoVideo(v) {
-    var tipo = v.tipo, src = null, vertical = false, capa = v.capa ? (/^https?:/.test(v.capa) ? v.capa : raiz + v.capa) : null;
+    var tipo = v.tipo, src = null, vertical = false, capa = v.capa ? (/^(https?:|\/)/.test(v.capa) ? v.capa : raiz + v.capa) : null;
     if (tipo === "ig") { src = v.video; vertical = true; }
     else if (tipo === "youtube") { var id = ytId(v.url); if (id) { src = "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&rel=0"; vertical = /shorts\//.test(v.url); if (!capa && EMBED_OK) capa = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"; } }
     else if (tipo === "instagram") { src = igEmbed(v.url); vertical = true; }
     else if (tipo === "arquivo") { src = raiz + v.url; vertical = !!v.vertical; }
     if (tipo === "ig" && !src) src = igEmbed(v.url);
-    var inline = tipo === "arquivo" || (EMBED_OK && !!src);
+    // sempre toca no player do site, em qualquer endereço; o Instagram fica só como link opcional
+    var inline = !!src;
     return { src: src, vertical: vertical, capa: capa, inline: inline };
   }
 

@@ -115,7 +115,7 @@ async function blog(a) {
 // ---------- Vídeos ----------
 async function videos(a) {
   let itens = [], busca = '', filtro = '', limite = 30;
-  const estado = s => (!s.configurado ? 'Instagram não conectado. Os vídeos já cadastrados continuam no site.' : s.erro ? s.erro : s.ultimoSucesso ? `Última sincronização: ${quando(s.ultimoSucesso)} · ${s.importados} vídeo(s) novo(s).` : 'Conectado. Ainda não sincronizou.');
+  const estado = s => (!s.configurado ? 'Instagram não conectado. Os vídeos já cadastrados continuam no site.' : s.erro ? s.erro : s.ultimoSucesso ? `Última sincronização: ${quando(s.ultimoSucesso)} · ${s.importados} vídeo(s) novo(s)${s.capasNovas ? ` · ${s.capasNovas} capa(s) salva(s)` : ''}.${s.capasPendentes ? ` Faltam ${s.capasPendentes} capa(s); elas vêm nas próximas sincronizações.` : ''}` : 'Conectado. Ainda não sincronizou.');
   a.innerHTML = `<h1>Vídeos do Instagram</h1><div class="faixa-ficha"><span><strong>Sincronização</strong><br><span id="ig-estado"></span></span><span></span><button type="button" class="btn btn-contorno btn-peq" id="sinc">Sincronizar agora</button><button type="button" class="btn btn-wa btn-peq" id="novo-video">Adicionar vídeo</button></div>
     <p class="nota">Destaque: os 6 mais recentes em destaque aparecem na página inicial. Oculto: sai do site e a sincronização não o traz de volta.</p><div id="video-form"></div>
     <div class="busca"><label class="sr-only" for="busca-v">Buscar vídeo</label><input id="busca-v" type="search" placeholder="Buscar pelo título"></div>

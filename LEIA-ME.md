@@ -40,6 +40,8 @@ Publica o site com os vídeos e o blog já definidos, mas sem painel, sem ficha 
 
 Os vídeos e o blog vêm do banco **deste computador**. Para mudar algum, rode `npm run dev`, ajuste em http://localhost:8788/admin e gere a pasta de novo.
 
+**Capas e vídeos novos do Instagram:** nesta versão nada se atualiza sozinho. Com o `IG_TOKEN` em `.local/segredos.json` (veja "Instagram" mais abaixo), rode `npm run dev`, clique em **Sincronizar agora** em `/admin > Vídeos do Instagram` até sumir o aviso "Faltam N capa(s)", e só então gere a pasta e publique. Repita sempre que quiser trazer vídeos novos.
+
 1. Gerar a pasta `estatico/`:
 
 ```bash
@@ -119,7 +121,11 @@ Defina o token (pelo fluxo "Instagram API com login do Instagram"):
 npx wrangler secret put IG_TOKEN
 ```
 
-A sincronização roda a cada 30 minutos e renova o token sozinha. Para usar o modo Facebook, mude `IG_MODO` para `facebook` em `wrangler.jsonc` e defina `IG_USER_ID`; nesse modo não há renovação automática. Até conectar, os vídeos aparecem sem capa e abrem no player do Instagram.
+A sincronização roda a cada 30 minutos e renova o token sozinha. Para usar o modo Facebook, mude `IG_MODO` para `facebook` em `wrangler.jsonc` e defina `IG_USER_ID`; nesse modo não há renovação automática. Até conectar, os vídeos aparecem sem capa (o vídeo continua tocando dentro do site).
+
+**Capas:** os endereços de capa que o Instagram entrega expiram em poucos dias, então a sincronização baixa uma cópia de cada capa e o site a serve em `/api/capa/<código>`. São até 25 capas por sincronização; na primeira vez, clique em **Sincronizar agora** no painel algumas vezes (ou espere as próximas execuções) até o aviso "Faltam N capa(s)" sumir. Na versão estática (`npm run estatico`), as capas guardadas viram arquivos em `assets/img/capas/`.
+
+**Testar no computador:** coloque `"IG_TOKEN": "..."` em `.local/segredos.json`, rode `npm run dev` e use **Sincronizar agora** em `/admin`.
 
 ### Domínio
 

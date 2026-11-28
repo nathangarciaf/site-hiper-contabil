@@ -9,6 +9,7 @@ import { cnpjComDv, validarCnpj, validarCpf, campos, visivel, fichaEmBranco, val
 import { formatar } from '../worker/paginas.js';
 
 const senha = randomBytes(8).toString('hex'), outra = randomBytes(8).toString('hex');
+const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 0xff, 0xd9]);
 function ambiente() {
   const env = { SEGREDO: randomBytes(32).toString('hex'), CODIGO_INSTALACAO: randomBytes(8).toString('hex'), DB: abrirBanco(':memory:'), ASSETS };
   const tratar = atender(worker, env);
@@ -156,8 +157,10 @@ test('Instagram: importa, preserva o oculto, renova o token e informa erro', asy
     pedidos.push([String(u), o?.headers?.Authorization]);
     if (String(u).includes('refresh_access_token')) return Response.json({ access_token: 'token-renovado' });
     if (modo === 'erro') return Response.json({ error: { code: 190 } }, { status: 400 });
+    if (String(u) === 'https://cdn.test/c.jpg') return new Response(JPG, { headers: { 'Content-Type': 'image/jpeg' } });
+    if (String(u) === 'https://cdn.test/html') return new Response('<html>', { headers: { 'Content-Type': 'text/html' } });
     const item = (permalink, x) => ({ id: '1', media_type: 'VIDEO', permalink, timestamp: '2026-11-20T12:00:00+0000', thumbnail_url: 'https://cdn.test/c.jpg', media_url: 'https://cdn.test/v.mp4', caption: 'Primeira linha #tag\nresto', ...x });
-    return Response.json({ data: [item(antigo.url), item('https://www.instagram.com/reel/INEDITO/'), item('https://www.instagram.com/p/FOTO/', { media_type: 'IMAGE' })] });
+    return Response.json({ data: [item(antigo.url), item('https://www.instagram.com/reel/INEDITO/', { thumbnail_url: 'https://cdn.test/html' }), item('https://www.instagram.com/p/FOTO/', { media_type: 'IMAGE' })] });
   };
   const r = await m('POST', '/api/painel/instagram/sincronizar', {});
   assert.equal(r.d.importados, 1); assert.equal(r.d.erro, '');
@@ -165,11 +168,25 @@ test('Instagram: importa, preserva o oculto, renova o token e informa erro', asy
   const l = (await m('GET', '/api/painel/videos')).d.itens, velho = l.find(x => x.id === antigo.id), novo = l.find(x => x.url.includes('INEDITO'));
   assert.equal(velho.status, 'oculto'); assert.equal(velho.title, 'Meu título'); assert.equal(velho.thumbnail, 'https://cdn.test/c.jpg');
   assert.equal(novo.title, 'Primeira linha'); assert.equal(novo.featured, 1);
+  // capa: guarda cópia da imagem válida e recusa o que não é imagem
+  assert.equal(r.d.capasNovas, 1); assert.equal(r.d.capasPendentes, 1);
+  const cod = antigo.url.match(/\/reel\/([\w-]+)/)[1];
+  const pub = (await a.cliente()('GET', '/api/conteudo')).d.videos;
+  assert.equal(pub.find(x => x.url === antigo.url), undefined); // está oculto
+  await m('PUT', '/api/painel/videos/' + antigo.id, { ...antigo, version: antigo.version + 1, status: 'publicado', title: 'Meu título' });
+  const vis = (await a.cliente()('GET', '/api/conteudo')).d.videos;
+  assert.equal(vis.find(x => x.url === antigo.url).capa, '/api/capa/' + cod);
+  assert.equal(vis.find(x => x.url.includes('INEDITO')).capa, 'https://cdn.test/html');
+  const img = await worker.fetch(new Request('https://site.test/api/capa/' + cod), a.env);
+  assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await img.arrayBuffer()), JPG);
+  assert.equal((await worker.fetch(new Request('https://site.test/api/capa/NAOEXISTE'), a.env)).status, 404);
+  assert.equal((await worker.fetch(new Request('https://site.test/api/capa/..%2Fx'), a.env)).status, 404);
   const s = await a.env.DB.prepare("SELECT value FROM settings WHERE key='ig_token'").first();
   assert.ok(!s.value.includes('token-de-teste'));
   await a.env.DB.prepare("UPDATE settings SET value=json_set(value,'$.renovado',0) WHERE key='ig_token'").run();
   await worker.scheduled({}, a.env, { waitUntil: p => { a.p = p; } }); await a.p;
-  assert.equal(pedidos.at(-1)[1], 'Bearer token-renovado');
+  assert.equal(pedidos.findLast(([u]) => u.includes('/media?'))[1], 'Bearer token-renovado');
   modo = 'erro';
   const e = (await m('POST', '/api/painel/instagram/sincronizar', {})).d;
   assert.match(e.erro, /expirou/); assert.ok(e.ultimoSucesso);
@@ -265,15 +282,23 @@ test('versão estática: sem login, com vídeos e blog fixos e links funcionando
   const { criarAssets } = await import('./local.mjs');
   const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
+  const { join, dirname } = await import('node:path');
   const saida = join(mkdtempSync(join(tmpdir(), 'hiper-')), 'estatico');
   try {
-    const r = await gerar({ saida, banco: ':memory:' });
+    // banco com a capa de um vídeo já guardada: vira arquivo na versão estática
+    const banco = join(dirname(saida), 'banco.sqlite'), db = abrirBanco(banco);
+    await db.prepare('INSERT INTO capas VALUES(?,?,?,?)').bind('Ddogr88xvN2', 'image/jpeg', Buffer.from(JPG).toString('base64'), '2026-11-28').run();
+    db.fechar();
+    const r = await gerar({ saida, banco });
+    assert.equal(r.capas, 1);
     assert.equal(r.videos, 88); assert.equal(r.destaques, 6); assert.equal(r.posts, 1);
     for (const f of ['admin.html', 'formularios.html', 'assets/js/painel.mjs']) assert.ok(!existsSync(join(saida, f)), f);
     const A = criarAssets(saida), pegar = async u => { const x = await A.fetch(new Request('https://site.test' + u)); return { s: x.status, t: await x.text(), h: x.headers }; };
     const dados = JSON.parse((await pegar('/assets/dados/conteudo.json')).t);
     assert.equal(dados.videos.length, 88);
+    assert.equal(dados.videos.find(v => v.url.includes('Ddogr88xvN2')).capa, '/assets/img/capas/Ddogr88xvN2.jpg');
+    assert.equal((await pegar('/assets/img/capas/Ddogr88xvN2.jpg')).s, 200);
+    assert.ok(dados.videos.every(v => !v.capa || v.capa.startsWith('/assets/img/capas/')));
     assert.ok((await pegar('/assets/js/conteudo.js')).t.includes('"/assets/dados/conteudo.json"'));
     assert.ok((await pegar('/blog')).t.includes('href="/blog/hiper-ganha-premio-pqc"'));
     assert.equal((await pegar('/blog/hiper-ganha-premio-pqc')).s, 200);

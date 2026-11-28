@@ -1,5 +1,5 @@
 // Blog e vídeos: leitura pública e edição pelo painel.
-import { Erro, json, agora, texto, dataValida, corpo } from './util.js';
+import { Erro, json, agora, texto, dataValida, corpo, deBase64 } from './util.js';
 
 export const CATEGORIAS = ['Notícias', 'Comunicados', 'Orientações'];
 const capaSegura = s => !s || (s.length < 2000 && (/^https:\/\/[^\s"'<>]+$/.test(s) || /^\/(?!\/)[^\s"'<>]*$/.test(s)));
@@ -9,12 +9,20 @@ export const codigoIg = u => (typeof u === 'string' ? u.trim().match(RE_IG)?.[1]
 export async function publico(env) {
   const [p, v] = await env.DB.batch([
     env.DB.prepare("SELECT slug,title,category,date,summary,cover FROM posts WHERE status='publicado' ORDER BY date DESC, updated DESC LIMIT 6"),
-    env.DB.prepare("SELECT title,description,url,thumbnail,media_url,date,featured FROM videos WHERE status='publicado' ORDER BY date DESC LIMIT 300"),
+    env.DB.prepare(`SELECT v.shortcode,v.title,v.description,v.url,v.thumbnail,v.media_url,v.date,v.featured,c.shortcode IS NOT NULL salva
+      FROM videos v LEFT JOIN capas c ON c.shortcode=v.shortcode WHERE v.status='publicado' ORDER BY v.date DESC LIMIT 300`),
   ]);
   return json({
     posts: p.results.map(x => ({ slug: x.slug, titulo: x.title, categoria: x.category, data: x.date, resumo: x.summary, capa: x.cover })),
-    videos: v.results.map(x => ({ titulo: x.title, descricao: x.description.slice(0, 300), url: x.url, capa: x.thumbnail, video: x.media_url, data: x.date, destaque: !!x.featured })),
+    // capa guardada no site quando existe; senão, o endereço do Instagram (que expira)
+    videos: v.results.map(x => ({ titulo: x.title, descricao: x.description.slice(0, 300), url: x.url, capa: x.salva ? '/api/capa/' + encodeURIComponent(x.shortcode) : x.thumbnail, video: x.media_url, data: x.date, destaque: !!x.featured })),
   }, 200, { 'Cache-Control': 'public, max-age=60' });
+}
+
+export async function capa(env, code) {
+  const c = /^[\w-]{1,60}$/.test(code) ? await env.DB.prepare('SELECT tipo,dados FROM capas WHERE shortcode=?').bind(code).first() : null;
+  if (!c) throw new Erro(404, 'Capa não encontrada.');
+  return new Response(deBase64(c.dados), { headers: { 'Content-Type': c.tipo, 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' } });
 }
 
 const conflito = () => new Erro(409, 'Este item foi alterado em outra aba ou por outra pessoa. Copie o seu texto, recarregue a página e tente de novo.');

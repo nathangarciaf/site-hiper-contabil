@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 8788
+    },
+    {
+      "name": "estatico",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "estatico:ver"],
+      "port": 8789
+    }
+  ]
+}

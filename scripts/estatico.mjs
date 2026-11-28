@@ -48,6 +48,20 @@ export async function gerar({ saida = path.join(RAIZ, 'estatico'), banco = path.
 
     // vídeos e destaques do blog: arquivo fixo no lugar da API
     const dados = JSON.parse(await pedir('/api/conteudo'));
+    // capas: as guardadas no banco viram arquivos; endereços do Instagram expiram, então saem
+    let capas = 0;
+    for (const v of dados.videos) {
+      const m = /^\/api\/capa\/([\w-]+)$/.exec(v.capa || '');
+      v.capa = '';
+      if (!m) continue;
+      const r = await worker.fetch(new Request('http://localhost/api/capa/' + m[1]), { DB, ASSETS }, { waitUntil() {} });
+      if (!r.ok) continue;
+      const nome = `${m[1]}.${{ 'image/png': 'png', 'image/webp': 'webp' }[r.headers.get('content-type')] || 'jpg'}`;
+      mkdirSync(path.join(saida, 'assets/img/capas'), { recursive: true });
+      writeFileSync(path.join(saida, 'assets/img/capas', nome), Buffer.from(await r.arrayBuffer()));
+      v.capa = '/assets/img/capas/' + nome;
+      capas++;
+    }
     mkdirSync(path.join(saida, path.dirname(DADOS)), { recursive: true });
     writeFileSync(path.join(saida, DADOS), JSON.stringify(dados));
     const cj = path.join(saida, 'assets/js/conteudo.js');
@@ -70,14 +84,14 @@ export async function gerar({ saida = path.join(RAIZ, 'estatico'), banco = path.
     const rd = path.join(saida, '_redirects');
     writeFileSync(rd, trocar(readFileSync(rd, 'utf8'), '/admissao /formularios 302', '/admissao /modelos 302\n/formularios /modelos 302\n/admin / 302', '_redirects'));
 
-    return { videos: dados.videos.length, destaques: dados.videos.filter(v => v.destaque).length, posts: posts.length, saida };
+    return { videos: dados.videos.length, capas, destaques: dados.videos.filter(v => v.destaque).length, posts: posts.length, saida };
   } finally { DB.fechar(); }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const novo = !existsSync(path.join(RAIZ, '.local', 'banco.sqlite'));
   const r = await gerar();
-  console.log(`Pasta estatico/ gerada: ${r.videos} vídeos (${r.destaques} em destaque) e ${r.posts} publicação(ões) no blog.`);
+  console.log(`Pasta estatico/ gerada: ${r.videos} vídeos (${r.destaques} em destaque, ${r.capas} com capa) e ${r.posts} publicação(ões) no blog.`);
   if (novo) console.log('Banco local criado agora com o conteúdo inicial.');
   if (process.argv.includes('--ver')) {
     const porta = Number(process.env.PORT) || 8789;

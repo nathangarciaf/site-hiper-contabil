@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(RAIZ, 'public');
-const TIPOS = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json', xml: 'application/xml', txt: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
+const TIPOS = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json', xml: 'application/xml', txt: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon' };
 
 // ---- D1 sobre o SQLite do Node
 export function abrirBanco(arquivo) {
@@ -99,5 +99,10 @@ export function servir(tratar, porta, aoAbrir) {
       r.writeHead(res.status, Object.fromEntries(res.headers));
       r.end(Buffer.from(await res.arrayBuffer()));
     } catch (e) { console.error(e); r.writeHead(500); r.end('Erro no servidor local'); }
+  }).on('error', e => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    console.error(`A porta ${porta} já está em uso: o site provavelmente já está aberto em http://localhost:${porta}`);
+    console.error('Feche o outro terminal que está rodando o site (Ctrl+C) ou use outra porta. No PowerShell: $env:PORT=8790; npm run dev');
+    process.exit(1);
   }).listen(porta, '127.0.0.1', aoAbrir);
 }
