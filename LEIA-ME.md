@@ -127,6 +127,27 @@ A sincronização roda a cada 30 minutos e renova o token sozinha. Para usar o m
 
 **Testar no computador:** coloque `"IG_TOKEN": "..."` em `.local/segredos.json`, rode `npm run dev` e use **Sincronizar agora** em `/admin`.
 
+#### Capas na versão estática
+
+O Instagram só entrega as capas a quem tem um token da conta. Sem token, os vídeos aparecem sem capa.
+
+1. **Conta profissional:** no app do Instagram de @hiper.contabil, vá em Configurações > Tipo de conta e ferramentas e mude para conta profissional (Empresa ou Criador de conteúdo).
+2. **App na Meta:** em developers.facebook.com, entre com uma conta do Facebook e use Meus apps > Criar app. Escolha o caso de uso do Instagram ("Gerenciar mensagens e conteúdo no Instagram"). Os nomes dos menus podem variar.
+3. **Gerar o token:** no app, abra Instagram > Configuração da API com login do Instagram > Gerar tokens de acesso. Adicione a conta @hiper.contabil e copie o token.
+   - Se a Meta pedir: adicione a conta em Funções do app > Testadores do Instagram e aceite o convite no Instagram, em Configurações > Apps e sites.
+4. **Guardar o token:** abra `.local/segredos.json` e acrescente a linha `"IG_TOKEN": "o-token-copiado"`, com vírgula na linha anterior. Esse arquivo não vai para o GitHub.
+5. **Baixar e publicar:** rode estes comandos e envie a pasta `estatico/` (ou o zip dela) ao Cloudflare.
+
+```bash
+npm run capas
+```
+
+```bash
+npm run estatico
+```
+
+O token vale 60 dias e é renovado sozinho sempre que `npm run capas` roda. Se passar desse prazo sem rodar, gere outro no passo 3. Rode `npm run capas` também quando houver vídeos novos no Instagram.
+
 ### Domínio
 
 1. Adicionar `hipercontabil.com.br` ao Cloudflare e copiar **todos** os registros do Wix: os 7 MX do Google, SPF, TXT do Google e do Brevo, DKIM e DMARC. Sem isso o e-mail para.

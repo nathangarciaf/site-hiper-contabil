@@ -88,7 +88,6 @@ window.hiperValor = function (t) {
     f.referrerPolicy = "no-referrer-when-downgrade";
     f.allowFullscreen = true;
     m.appendChild(f);
-    var c = m.querySelector(".mapa-cartao"); if (c) c.style.zIndex = 2;
   });
 
   /* ---------- Mídias (vídeos do Instagram) ---------- */

@@ -319,3 +319,17 @@ test('versão estática: sem login, com vídeos e blog fixos e links funcionando
     assert.deepEqual([...new Set(falhas)], []);
   } finally { rmSync(join(saida, '..'), { recursive: true, force: true }); }
 });
+
+test('npm run capas: repete a sincronização até baixar todas as capas', async t => {
+  const { baixarCapas } = await import('./capas.mjs');
+  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; });
+  const env = { SEGREDO: randomBytes(32).toString('hex'), IG_TOKEN: 'token-de-teste', DB: abrirBanco(':memory:') };
+  const lista = Array.from({ length: 30 }, (_, i) => ({ id: String(i), media_type: 'VIDEO', permalink: `https://www.instagram.com/reel/CAPA_${i}/`, timestamp: '2026-11-20T12:00:00+0000', thumbnail_url: `https://cdn.test/${i}.jpg`, media_url: '', caption: 'Vídeo ' + i }));
+  globalThis.fetch = async u => (String(u).startsWith('https://cdn.test/') ? new Response(JPG, { headers: { 'Content-Type': 'image/jpeg' } }) : Response.json({ data: lista }));
+  const r = await baixarCapas(env);
+  assert.equal(r.capas, 30); assert.equal(r.capasPendentes, 0); assert.equal(r.videos, 88 + 30);
+  globalThis.fetch = async () => Response.json({ error: { code: 190 } }, { status: 400 });
+  const e = await baixarCapas(env);
+  assert.match(e.erro, /expirou/); assert.equal(e.capas, 30);
+  assert.equal((await baixarCapas({ ...env, IG_TOKEN: '' })).configurado, false);
+});

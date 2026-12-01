@@ -348,12 +348,12 @@ a.cartao .link-seta { color: var(--verde); margin-top: 4px; }
 @media (max-width: 980px) { .contato-grade { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .infos { grid-template-columns: 1fr; } }
 
-.mapa { position: relative; border-radius: var(--raio); overflow: hidden; border: 1px solid var(--linha); min-height: 320px; background: var(--menta); }
-.mapa iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.mapa-arte { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* mapa em cima e endereço embaixo, sem sobrepor: o mapa fica livre para arrastar e dar zoom */
+.mapa { display: grid; grid-template-rows: minmax(300px, 1fr) auto; border-radius: var(--raio); overflow: hidden; border: 1px solid var(--linha); background: var(--menta); }
+.mapa iframe, .mapa-arte { grid-area: 1 / 1; width: 100%; height: 100%; min-height: 300px; border: 0; display: block; }
 .mapa-cartao {
-  position: absolute; left: 16px; bottom: 16px; right: 16px; max-width: 420px; background: var(--branco); border-radius: 12px;
-  box-shadow: var(--sombra); padding: 16px 18px; display: grid; gap: 10px;
+  grid-area: 2 / 1; background: var(--branco); border-top: 1px solid var(--linha);
+  padding: 16px 18px; display: grid; gap: 10px;
 }
 .mapa-cartao strong { font-family: var(--f-display); color: var(--grafite); }
 .mapa-cartao span { color: var(--texto-2); font-size: .95rem; line-height: 1.4; }
