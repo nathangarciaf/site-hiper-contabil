@@ -58,13 +58,138 @@ window.hiperValor = function (t) {
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   });
   document.body.appendChild(topo);
-  // na página inicial, o WhatsApp flutuante só aparece ao rolar: no topo ele cobriria os segmentos
-  // (o cabeçalho já tem o botão "Fale no WhatsApp")
-  var verTopo = function () {
-    topo.hidden = window.scrollY < 300;
-    document.body.classList.toggle("rolou", window.scrollY >= 120);
-  };
+  var verTopo = function () { topo.hidden = window.scrollY < 300; };
   window.addEventListener("scroll", verTopo, { passive: true }); verTopo();
+
+  /* ---------- Barra lateral ----------
+     Aparece ao rolar a página; fechada mostra só os ícones, abre ao passar o mouse e pode ser fixada.
+     Na página inicial os links levam às seções da própria página. */
+  if (document.querySelector(".site-header")) (function () {
+    var casa = /^\/(index(\.html)?)?$/.test(location.pathname);
+    var svg = function (d) { return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>"; };
+    var I = {
+      empresa: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>',
+      saude: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+      servicos: '<path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+      isencao: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m15 9-6 6"/><path d="M9 9h.01"/><path d="M15 15h.01"/>',
+      video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+      blog: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8M15 18h-5"/><path d="M10 6h8v4h-8z"/>',
+      contato: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+      cliente: '<path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/>',
+      ficha: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/>',
+      vagas: '<rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+      wa: '<path d="M3.5 20.5 4.9 16A8.6 8.6 0 1 1 8 19.2Z"/><path d="M9.2 8.2c.2-.5.5-.6.9-.6h.5c.2 0 .4.1.5.4l.7 1.7c.1.2 0 .5-.1.7l-.5.6c-.1.2-.1.4 0 .6.6 1 1.4 1.8 2.4 2.4.2.1.4.1.6 0l.6-.6c.2-.2.4-.2.7-.1l1.7.8c.2.1.3.3.3.5v.4c0 .5-.3 1-.8 1.2-.6.3-1.4.4-2.4 0a9.6 9.6 0 0 1-5-5c-.4-1-.3-1.8-.1-2.4Z"/>',
+      instagram: '<rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/>',
+      facebook: '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
+      youtube: '<path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/>',
+      waze: '<path d="M20.5 10a8 8 0 0 1-8 8H8c-3.5 0-5.5-2.5-6-5 .8.4 2 .5 2.5-.2V10a8 8 0 1 1 16 0Z"/><circle cx="8" cy="19" r="1.8"/><circle cx="16" cy="19" r="1.8"/><path d="M9 9h.01M15 9h.01M9 12c1.5 1.6 4.5 1.6 6 0"/>',
+      mapa: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+      fixar: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+      soltar: '<path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>',
+      topo: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>'
+    };
+    var END = encodeURIComponent("Rua Francisco Rubim, 269 - Bento Ferreira, Vitória - ES, 29050-680");
+    var WA = "https://wa.me/552732235977?text=Ol%C3%A1%21%20Vim%20pelo%20site%20da%20Hiper%20Cont%C3%A1bil%20e%20quero%20falar%20com%20um%20especialista.";
+    // a ficha leva a /formularios (versão completa) ou a /modelos (versão estática): usa o mesmo link do topo
+    var fichaTopo = document.querySelector('.topbar a[href="/formularios"], .topbar a[href="/modelos"]');
+    var fora = ' target="_blank" rel="noopener"';
+    var item = function (href, ico, rotulo, extra) {
+      return '<a href="' + href + '" title="' + rotulo + '"' + (extra || "") + ">" + svg(I[ico]) + "<span>" + rotulo + "</span></a>";
+    };
+    // na mesma ordem em que as seções aparecem na página inicial
+    var links = [
+      [casa ? "#isencao-ir" : "/nichos/isencao-imposto-de-renda", "isencao", "Isenção de IR"],
+      [casa ? "#servicos" : "/#servicos", "servicos", "Soluções"],
+      [casa ? "#saude" : "/nichos/saude", "saude", "Especialistas em saúde"],
+      [casa ? "#empresa" : "/a-hiper", "empresa", "A Hiper"],
+      [casa ? "#videos" : "/videos", "video", "Mídias"],
+      [casa ? "#blog-destaque-sec" : "/blog", "blog", "Blog"],
+      [casa ? "#contato" : "/contato", "contato", "Contato"]
+    ];
+    var barra = document.createElement("aside");
+    barra.className = "barra-lateral";
+    barra.setAttribute("aria-label", "Navegação lateral da Hiper");
+    barra.innerHTML = '<div class="bl-conteudo">' +
+      '<a class="bl-marca" href="/" title="Hiper Contábil — início"><span class="bl-avatar"><img src="/favicon.svg" alt=""></span><span>Hiper Contábil</span></a>' +
+      '<button type="button" class="bl-fixar" aria-pressed="false"></button>' +
+      '<nav class="bl-grupo bl-menu" aria-label="Menu lateral">' + links.map(function (l) { return item(l[0], l[1], l[2]); }).join("") + "</nav>" +
+      // contatos e redes na mesma ordem da faixa do topo do site
+      '<div class="bl-grupo">' +
+        item(WA, "wa", "(27) 3223-5977", fora + ' aria-label="WhatsApp: (27) 3223-5977"') +
+        item("/trabalhe-conosco", "vagas", "Trabalhe conosco") +
+        (fichaTopo ? item(fichaTopo.getAttribute("href"), "ficha", "Ficha de admissão") : "") +
+        item("https://passport.nibo.com.br/Account/Login", "cliente", "Portal do Cliente", fora) +
+      "</div>" +
+      '<div class="bl-grupo">' +
+        item("https://www.instagram.com/hiper.contabil/", "instagram", "Instagram", fora) +
+        item("https://www.facebook.com/ContabilHiper", "facebook", "Facebook", fora) +
+        item("https://www.youtube.com/@hiper.contabil", "youtube", "YouTube", fora) +
+      "</div>" +
+      '<div class="bl-grupo">' +
+        item("https://www.google.com/maps/search/?api=1&amp;query=" + END, "mapa", "Google Maps", fora + ' aria-label="Abrir endereço no Google Maps"') +
+        item("https://www.waze.com/ul?q=" + END + "&amp;navigate=yes", "waze", "Waze", fora + ' aria-label="Abrir endereço no Waze"') +
+      "</div>" +
+      (casa ? '<a class="bl-topo" href="#" title="Voltar ao topo">' + svg(I.topo) + "<span>Voltar ao topo</span></a>"
+            : '<a class="bl-topo" href="/" title="Página inicial">' + svg(I.topo) + "<span>Página inicial</span></a>") +
+      "</div>";
+    document.body.appendChild(barra);
+
+    // fixar aberta (lembrado entre as páginas)
+    var fixar = barra.querySelector(".bl-fixar");
+    var fixa = false;
+    try { fixa = localStorage.getItem("hiper-lateral-fixa") === "1"; } catch (e) {}
+    var desenharFixar = function () {
+      var t = fixa ? "Desafixar menu" : "Fixar menu aberto";
+      fixar.setAttribute("aria-pressed", String(fixa));
+      fixar.title = t;
+      fixar.innerHTML = svg(fixa ? I.soltar : I.fixar) + "<span>" + t + "</span>";
+      barra.classList.toggle("fixada", fixa);
+    };
+    fixar.addEventListener("click", function () {
+      fixa = !fixa; desenharFixar(); ver();
+      try { localStorage.setItem("hiper-lateral-fixa", fixa ? "1" : "0"); } catch (e) {}
+    });
+
+    // com o mouse, a barra fecha depois do clique (o foco no link a manteria aberta)
+    barra.addEventListener("click", function (e) {
+      var a = e.target.closest("a");
+      if (!a) return;
+      var alvo = a.getAttribute("href").charAt(0) === "#" && document.getElementById(a.getAttribute("href").slice(1));
+      if (alvo && alvo.hidden) { e.preventDefault(); location.href = "/blog"; return; }
+      if (a.classList.contains("bl-topo") && casa) {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+      if (e.detail) a.blur();
+    });
+
+    var tela = window.matchMedia("(min-width: 1001px)");
+    var ver = function () {
+      var mostrar = tela.matches && window.scrollY > 180;
+      barra.classList.toggle("visivel", mostrar);
+      document.body.classList.toggle("lateral-visivel", mostrar);
+      document.body.classList.toggle("lateral-fixa", mostrar && fixa);
+    };
+    desenharFixar();
+    window.addEventListener("scroll", ver, { passive: true });
+    tela.addEventListener("change", ver);
+    ver();
+
+    // destaca a seção que está na tela (página inicial): a mais abaixo cujo topo já passou de 40% da altura
+    var secoes = casa ? [].slice.call(barra.querySelectorAll('.bl-menu a[href^="#"]')).map(function (a) {
+      return { a: a, s: document.getElementById(a.getAttribute("href").slice(1)) };
+    }).filter(function (x) { return x.s; }) : [];
+    var marcar = function () {
+      if (!barra.classList.contains("visivel")) return;
+      var atual = null, topoAtual = -Infinity, linha = window.innerHeight * 0.4;
+      secoes.forEach(function (x) {
+        var t = x.s.getBoundingClientRect().top;
+        if (!x.s.hidden && t <= linha && t > topoAtual) { atual = x; topoAtual = t; }
+      });
+      secoes.forEach(function (x) { if (x === atual) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current"); });
+    };
+    if (secoes.length) { window.addEventListener("scroll", marcar, { passive: true }); marcar(); }
+  })();
 
   var sol = document.querySelector(".nav-sol");
   if (sol) {

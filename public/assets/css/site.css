@@ -145,12 +145,13 @@ p { margin: 0; }
 .mega strong { display: block; font-family: var(--f-display); font-weight: 700; color: var(--grafite); font-size: .98rem; line-height: 1.25; }
 .mega small { color: var(--texto-2); font-size: .85rem; line-height: 1.35; display: block; }
 .nav-cta { display: flex; gap: 10px; align-items: center; }
+/* WhatsApp do cabeçalho: só o ícone */
+.nav-cta .btn-wa { padding: 11px; }
+.nav-cta .btn-wa .ico { width: 22px; height: 22px; }
 .menu-btn { display: none; background: none; border: 1px solid var(--linha); border-radius: 10px; padding: 9px; color: var(--grafite); cursor: pointer; }
 
 @media (max-width: 1060px) {
   .menu-btn { display: inline-flex; }
-  .nav-cta .btn-wa span { display: none; }
-  .nav-cta .btn-wa { padding: 11px; }
   .nav {
     position: fixed; inset: var(--menu-topo, calc(78px + env(safe-area-inset-top, 0px))) 0 0 0; background: var(--branco);
     flex-direction: column; align-items: stretch; gap: 2px; overflow-y: auto;
@@ -160,7 +161,7 @@ p { margin: 0; }
   /* backdrop-filter no cabeçalho prenderia o menu "fixed" dentro dele */
   .site-header { backdrop-filter: none; background: var(--branco); }
   body.menu-aberto .nav { display: flex; }
-  body.menu-aberto .wa-flutuante, body.menu-aberto .topo-flutuante { display: none; }
+  body.menu-aberto .topo-flutuante { display: none; }
   body.menu-aberto { overflow: hidden; }
   .nav > a, .nav-sol > button { font-size: 1.1rem; padding: 14px 12px; width: 100%; justify-content: space-between; }
   .mega { position: static; transform: none; width: 100%; box-shadow: none; border: 0; padding: 0 0 8px; grid-template-columns: 1fr; }
@@ -437,15 +438,6 @@ a.cartao .link-seta { color: var(--verde); margin-top: 4px; }
 @media (max-width: 900px) { .rodape .wrap { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .rodape .wrap { grid-template-columns: 1fr; } }
 
-/* ---------- WhatsApp flutuante ---------- */
-.wa-flutuante {
-  position: fixed; z-index: 70; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  display: inline-flex; align-items: center; gap: 10px; background: var(--wa); color: var(--branco); text-decoration: none;
-  padding: 14px 18px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0, 60, 30, .35); font-family: var(--f-display); font-weight: 700;
-}
-.wa-flutuante:hover { background: var(--verde-700); color: var(--branco); }
-.wa-flutuante .ico { width: 26px; height: 26px; }
-@media (max-width: 600px) { .wa-flutuante span { display: none; } .wa-flutuante { padding: 15px; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
@@ -691,6 +683,8 @@ a.cartao .link-seta { color: var(--verde); margin-top: 4px; }
 .foto figcaption strong { font: 700 1rem var(--f-display); }
 .foto figcaption span { font: 600 .85rem var(--f-display); color: var(--verde); }
 .topbar-grupo a[aria-label] { padding: 4px; }
+/* telefone e WhatsApp juntos, seguidos do número */
+.topbar a[href^="tel:"] + a { margin-left: -12px; }
 .info .redes { gap: 6px 14px; }
 .foto.retrato { aspect-ratio: 4 / 5; max-width: 330px; background: #4a4849; }
 .foto.retrato img { object-position: center 18%; }
@@ -732,7 +726,7 @@ section .wrap.dividido:has(> .foto.retrato:first-child) { grid-template-columns:
 
 /* =================== v4: blog, vídeos, formulários =================== */
 .rodape-links { display: flex; gap: 18px; flex-wrap: wrap; }
-.topo-flutuante { position: fixed; z-index: 69; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(86px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--linha); background: var(--branco); color: var(--verde); box-shadow: var(--sombra); display: grid; place-items: center; cursor: pointer; }
+.topo-flutuante { position: fixed; z-index: 69; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--linha); background: var(--branco); color: var(--verde); box-shadow: var(--sombra); display: grid; place-items: center; cursor: pointer; }
 .topo-flutuante:hover { background: var(--verde); color: var(--branco); }
 .sim-metodo { margin-top: 14px; font-size: .92rem; color: var(--texto-2); }
 .sim-metodo summary { cursor: pointer; font: 600 .95rem var(--f-display); color: var(--verde); }
@@ -796,5 +790,59 @@ section .wrap.dividido:has(> .foto.retrato:first-child) { grid-template-columns:
 @media (min-width: 1600px) { :root { --max: 1360px; } }
 @media (min-width: 2200px) { :root { --max: 1640px; } }
 @media (min-width: 901px) and (max-width: 1060px) { .hero-foto-fundo { --topo-total: 79px; } }
-.wa-flutuante { transition: opacity .2s, transform .2s, visibility .2s; }
-@media (min-width: 901px) { body:has(.hero-foto-fundo):not(.rolou) .wa-flutuante { opacity: 0; visibility: hidden; transform: translateY(16px); } }
+
+/* Barra lateral (computador), no estilo da versão do Tarcísio: vidro fosco à esquerda, aparece ao rolar,
+   mostra só os ícones e abre ao passar o mouse; pode ser fixada aberta. */
+html { scroll-padding-top: 96px; }
+.barra-lateral {
+  position: fixed; left: 12px; top: 12px; bottom: 12px; z-index: 60; width: 60px;
+  background: rgba(248, 250, 245, .72); backdrop-filter: blur(9px) saturate(115%); -webkit-backdrop-filter: blur(9px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, .5); border-radius: 22px; box-shadow: 0 8px 30px rgba(0, 96, 56, .13);
+  color: var(--verde); font-family: var(--f-body);
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  /* fechada, sem barra de rolagem: ela ocupava espaço e tirava os ícones do centro */
+  scrollbar-width: none;
+  opacity: 0; visibility: hidden; transform: translateX(-16px);
+  transition: width .18s ease, opacity .2s, transform .2s, visibility .2s;
+}
+.barra-lateral.visivel { opacity: 1; visibility: visible; transform: none; }
+.barra-lateral:hover, .barra-lateral:focus-within, .barra-lateral.fixada { width: 238px; scrollbar-width: thin; scrollbar-color: rgba(0, 96, 56, .3) transparent; }
+.bl-conteudo { display: flex; flex-direction: column; min-height: 100%; padding: 10px 8px; gap: 5px; }
+.barra-lateral a, .barra-lateral button {
+  display: flex; align-items: center; gap: 13px; min-height: 36px; width: 100%; padding: 7px 11px; flex-shrink: 0;
+  border: 0; border-radius: var(--raio-s); background: transparent; color: inherit; text-decoration: none;
+  white-space: nowrap; font: 600 14px/1.4 var(--f-body); cursor: pointer;
+}
+/* max-width: none — a regra geral "svg { max-width: 100% }" espremia o ícone com a barra fechada */
+.barra-lateral .ico { width: 20px; height: 20px; max-width: none; }
+.barra-lateral a > span, .barra-lateral button > span { max-width: 0; overflow: hidden; opacity: 0; transition: opacity .1s; }
+.barra-lateral:hover a > span, .barra-lateral:focus-within a > span, .barra-lateral.fixada a > span,
+.barra-lateral:hover button > span, .barra-lateral:focus-within button > span, .barra-lateral.fixada button > span { max-width: 180px; opacity: 1; }
+.barra-lateral a:hover, .barra-lateral button:hover { background: var(--menta); }
+.barra-lateral a[aria-current] { background: var(--verde); color: var(--branco); }
+.barra-lateral a:focus-visible, .barra-lateral button:focus-visible { outline: 2px solid var(--verde); outline-offset: -2px; }
+.barra-lateral .bl-marca { padding: 0 1px; gap: 12px; min-height: 42px; font-family: var(--f-display); font-weight: 800; font-size: 15px; }
+.barra-lateral .bl-marca:hover { background: transparent; }
+.bl-avatar { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--branco); border: 1px solid var(--menta-2); box-shadow: 0 2px 6px rgba(0, 96, 56, .08); padding: 5px; }
+.bl-avatar img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
+.barra-lateral .bl-fixar { color: var(--texto-2); min-height: 30px; padding-block: 4px; font-size: 13px; }
+.barra-lateral .bl-fixar[aria-pressed="true"] { background: var(--menta); color: var(--verde); }
+.bl-grupo { display: flex; flex-direction: column; gap: 2px; padding: 5px 0; border-top: 1px solid var(--menta-2); }
+.barra-lateral .bl-topo { margin-top: auto; border-top: 1px solid var(--menta-2); border-radius: 0; padding-top: 10px; }
+.barra-lateral::-webkit-scrollbar { width: 0; }
+.barra-lateral:hover::-webkit-scrollbar, .barra-lateral:focus-within::-webkit-scrollbar, .barra-lateral.fixada::-webkit-scrollbar { width: 4px; }
+.barra-lateral::-webkit-scrollbar-track { background: transparent; margin-block: 20px; }
+.barra-lateral::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; }
+.barra-lateral:hover::-webkit-scrollbar-thumb, .barra-lateral:focus-within::-webkit-scrollbar-thumb { background: rgba(0, 96, 56, .3); }
+@media (max-width: 1000px) { .barra-lateral { display: none; } }
+@media (min-width: 1001px) {
+  body.lateral-fixa { padding-left: 262px; }
+  /* até 1375 px de largura a barra fechada (72 px) cobriria o começo do conteúdo: abre uma margem para ela */
+  .wrap { padding-inline: max(20px, 88px - max(0px, (100vw - var(--max)) / 2)); }
+  /* na página inicial, o topo e a primeira tela ficam como estão; o cabeçalho abre a margem quando a barra aparece */
+  body:has(.hero-foto-fundo) :is(.topbar, .site-header, .hero-foto-fundo) .wrap,
+  body.lateral-fixa .wrap { padding-inline: 20px; }
+  body:has(.hero-foto-fundo) .site-header .wrap { transition: padding .2s; }
+  body:has(.hero-foto-fundo).lateral-visivel:not(.lateral-fixa) .site-header .wrap { padding-inline: max(20px, 88px - max(0px, (100vw - var(--max)) / 2)); }
+}
+@media (prefers-reduced-motion: reduce) { .barra-lateral, .barra-lateral a > span, .barra-lateral button > span { transition: none; } }
