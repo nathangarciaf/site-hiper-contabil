@@ -115,7 +115,15 @@ npx wrangler secret put CODIGO_INSTALACAO
 
 ### Instagram
 
-Defina o token (pelo fluxo "Instagram API com login do Instagram"):
+**Como gerar o token** (a conta @hiper.contabil precisa ser profissional: Comercial ou Criador de conteúdo):
+
+1. Em https://developers.facebook.com, abra o app da Hiper (ou crie um do tipo **Empresa**) e adicione o caso de uso **"Gerenciar mensagens e conteúdo no Instagram"**.
+2. Em **API do Instagram > Configuração da API com login do Instagram**, no passo **"Gerar tokens de acesso"**, clique em **Adicionar conta**, entre com a conta do Instagram da Hiper e autorize.
+3. Clique em **Gerar token** ao lado da conta e copie o valor. Ele começa com `IGAA` e tem perto de 200 caracteres.
+
+Não confunda com a **"Chave secreta do app"** (32 letras e números, em Configurações do app > Básico): ela não serve aqui e não deve ser compartilhada.
+
+Na versão completa, guarde o token no Cloudflare:
 
 ```bash
 npx wrangler secret put IG_TOKEN

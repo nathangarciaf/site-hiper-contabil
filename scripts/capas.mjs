@@ -31,6 +31,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error('Falta o token do Instagram. Abra .local/segredos.json e acrescente a linha "IG_TOKEN": "seu-token" (veja o LEIA-ME.md, seção Instagram).');
     process.exit(1);
   }
+  // engano comum: colar a "Chave secreta do app" (32 caracteres hexadecimais) no lugar do token de acesso
+  if (/^[0-9a-f]{32}$/i.test(IG_TOKEN.trim())) {
+    console.error('O IG_TOKEN parece ser a "Chave secreta do app" da Meta, não o token de acesso. O token começa com "IGAA" e é bem mais longo (perto de 200 caracteres). Veja como gerar no LEIA-ME.md, seção Instagram.');
+    process.exit(1);
+  }
   const DB = abrirBanco(path.join(RAIZ, '.local', 'banco.sqlite'));
   try {
     const r = await baixarCapas({ IG_MODO: 'instagram', IG_VERSAO: 'v26.0', ...segredos, IG_TOKEN, DB });

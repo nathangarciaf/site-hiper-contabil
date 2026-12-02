@@ -58,7 +58,12 @@ window.hiperValor = function (t) {
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   });
   document.body.appendChild(topo);
-  var verTopo = function () { topo.hidden = window.scrollY < 300; };
+  // na página inicial, o WhatsApp flutuante só aparece ao rolar: no topo ele cobriria os segmentos
+  // (o cabeçalho já tem o botão "Fale no WhatsApp")
+  var verTopo = function () {
+    topo.hidden = window.scrollY < 300;
+    document.body.classList.toggle("rolou", window.scrollY >= 120);
+  };
   window.addEventListener("scroll", verTopo, { passive: true }); verTopo();
 
   var sol = document.querySelector(".nav-sol");
